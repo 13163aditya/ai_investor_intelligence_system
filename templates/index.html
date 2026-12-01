@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Investor Intelligence Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* Clean styling for Markdown responses inside chat */
+    .markdown-body p { margin-bottom: 0.5rem; }
+    .markdown-body p:last-child { margin-bottom: 0; }
+    .markdown-body ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.5rem; }
+    .markdown-body ol { list-style-type: decimal; padding-left: 1.25rem; margin-bottom: 0.5rem; }
+    .markdown-body li { margin-bottom: 0.25rem; }
+    .markdown-body strong { color: #34d399; font-weight: 600; }
+    .markdown-body table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.8rem; }
+    .markdown-body th, .markdown-body td { border: 1px solid #334155; padding: 0.35rem 0.5rem; text-align: left; }
+    .markdown-body th { background-color: #0f172a; color: #34d399; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-emerald-500/30">
+  <!-- Top Sticky Navbar -->
+  <nav class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center font-bold text-slate-950 shadow-lg shadow-emerald-500/20">
+          IQ
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-emerald-400 via-teal-300 to-indigo-400 bg-clip-text text-transparent">
+            Investor Intelligence Platform
+          </h1>
+          <p class="text-xs text-slate-400">Automated Financial KPI Extraction & Gemini RAG Analyst</p>
+        </div>
+      </div>
+
+      <!-- Upload Form -->
+      <form id="uploadForm" class="flex flex-wrap items-center gap-2.5">
+        <label class="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-slate-300 cursor-pointer transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span id="fileLabel" class="max-w-[180px] truncate">Choose PDF Report</span>
+          <input type="file" id="pdfFile" accept=".pdf" required class="hidden" />
+        </label>
+        <button
+          type="submit"
+          id="uploadBtn"
+          class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-60 px-4 py-1.5 rounded-lg text-xs font-semibold text-white shadow-md shadow-emerald-950 transition cursor-pointer"
+        >
+          Analyze Report
+        </button>
+      </form>
+    </div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+    <!-- Top Summary Bar + Financial Comparison Chart -->
+    <section id="analyticsSection" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Portfolio Snapshot -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Indexed Coverage</span>
+          <h2 class="text-2xl font-bold text-white mt-1"><span id="reportCount">0</span> Financial Reports</h2>
+          <p class="text-xs text-slate-400 mt-1" id="companySummaryText">Companies analyzed across your workspace</p>
+        </div>
+        <div class="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap gap-2">
+          <button
+            id="dedupeBtn"
+            onclick="deduplicateReports()"
+            class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg transition cursor-pointer"
+          >
+            Remove Duplicates
+          </button>
+        </div>
+      </div>
+
+      <!-- Bar Chart -->
+      <div class="lg:col-span-2 bg-slate-900/90 border border-slate-800 rounded-2xl p-5">
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="text-sm font-semibold text-slate-200">Revenue vs. Net Income Comparison ($ Millions)</h3>
+          <span class="text-[11px] text-slate-400">Auto-parsed from disclosed reports</span>
+        </div>
+        <div class="h-44">
+          <canvas id="kpiChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace: Left = KPI Cards, Right = Sticky RAG Analyst -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <!-- Left Column: Extracted Financial KPIs -->
+      <section class="xl:col-span-7 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <h2 class="text-base font-semibold text-slate-100">Extracted Financial KPIs</h2>
+          <div id="filterBar" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div id="kpiContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <p class="text-slate-500 text-sm">Upload an annual report PDF to extract financial KPIs.</p>
+        </div>
+      </section>
+
+      <!-- Right Column: Sticky RAG Financial Analyst -->
+      <aside class="xl:col-span-5 xl:sticky xl:top-20 bg-slate-900/95 border border-slate-800 rounded-2xl p-5 flex flex-col space-y-4 shadow-xl">
+        <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-base font-semibold text-emerald-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              AI Financial Analyst
+            </h2>
+            <p class="text-[11px] text-slate-400">Grounded RAG Q&A with document citations</p>
+          </div>
+          <button
+            onclick="clearChat()"
+            class="text-xs text-slate-400 hover:text-slate-200 px-2.5 py-1 rounded-md hover:bg-slate-800 transition cursor-pointer"
+          >
+            Clear
+          </button>
+        </div>
+
+        <!-- Quick-Ask Sample Prompts -->
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="askSample('Compare Apple and Tesla revenue and net income in FY 2024.')" class="text-[11px] bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/80 px-2.5 py-1 rounded-full transition cursor-pointer">
+            Apple vs Tesla FY24
+          </button>
+          <button type="button" onclick="askSample('What are the biggest supply chain and regulatory risks across the uploaded reports?')" class="text-[11px] bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/80 px-2.5 py-1 rounded-full transition cursor-pointer">
+            Key Risk Factors
+          </button>
+          <button type="button" onclick="askSample('Summarize Apple liquidity, cash position, and shareholder returns.')" class="text-[11px] bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/80 px-2.5 py-1 rounded-full transition cursor-pointer">
+            Cash & Liquidity
+          </button>
+        </div>
+
+        <!-- Chat Messages -->
+        <div
+          id="chatBox"
+          class="h-[380px] overflow-y-auto space-y-3 p-3.5 bg-slate-950/90 rounded-xl border border-slate-800/90 text-sm"
+        >
+          <div class="text-slate-400 text-xs leading-relaxed">
+            Ask any question about revenue drivers, gross margins, cash flows, or risk factors across your uploaded reports.
+          </div>
+        </div>
+
+        <!-- Chat Input -->
+        <form id="chatForm" class="flex gap-2">
+          <input
+            type="text"
+            id="questionInput"
+            placeholder="Ask an investor question..."
+            required
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+          />
+          <button
+            type="submit"
+            id="askBtn"
+            class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 px-4 py-2 rounded-xl text-sm font-semibold text-white transition cursor-pointer"
+          >
+            Ask
+          </button>
+        </form>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    let allReports = [];
+    let selectedCompany = 'ALL';
+    let kpiChartInstance = null;
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text == null ? '' : String(text);
+      return div.innerHTML;
+    }
+
+    // Update file label on selection
+    document.getElementById('pdfFile').addEventListener('change', (e) => {
+      const name = e.target.files[0]?.name || 'Choose PDF Report';
+      document.getElementById('fileLabel').textContent = name;
+    });
+
+    function parseDollarMillions(val) {
+      if (!val || typeof val !== 'string') return null;
+      const numMatch = val.replace(/,/g, '').match(/(\d+(\.\d+)?)/);
+      if (!numMatch) return null;
+      let num = parseFloat(numMatch[1]);
+      if (/billion/i.test(val)) num *= 1000;
+      return num;
+    }
+
+    function renderChart(reports) {
+      const section = document.getElementById('analyticsSection');
+      if (!reports.length) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+
+      // Deduplicate chart entries by company + period
+      const uniqueMap = new Map();
+      reports.forEach(r => {
+        const rev = parseDollarMillions(r.revenue);
+        const net = parseDollarMillions(r.net_income);
+        if (rev !== null || net !== null) {
+          const label = `${r.company_name.replace(/,?\s*Inc\.?/i, '')} (${r.fiscal_period})`;
+          if (!uniqueMap.has(label)) {
+            uniqueMap.set(label, { label, rev: rev || 0, net: net || 0 });
+          }
+        }
+      });
+
+      const items = Array.from(uniqueMap.values()).slice(0, 6);
+      const ctx = document.getElementById('kpiChart').getContext('2d');
+      if (kpiChartInstance) kpiChartInstance.destroy();
+
+      kpiChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: items.map(i => i.label),
+          datasets: [
+            {
+              label: 'Revenue ($M)',
+              data: items.map(i => i.rev),
+              backgroundColor: 'rgba(16, 185, 129, 0.75)',
+              borderColor: '#10b981',
+              borderWidth: 1,
+              borderRadius: 6
+            },
+            {
+              label: 'Net Income ($M)',
+              data: items.map(i => i.net),
+              backgroundColor: 'rgba(99, 102, 241, 0.75)',
+              borderColor: '#6366f1',
+              borderWidth: 1,
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' } }
+          }
+        }
+      });
+    }
+
+    function renderFilters() {
+      const companies = ['ALL', ...new Set(allReports.map(r => r.company_name))];
+      const bar = document.getElementById('filterBar');
+      if (companies.length <= 2) {
+        bar.innerHTML = '';
+        return;
+      }
+      bar.innerHTML = companies.map(c => {
+        const active = selectedCompany === c;
+        const label = c === 'ALL' ? `All (${allReports.length})` : c;
+        return `
+          <button
+            onclick="setCompanyFilter('${escapeHtml(c).replace(/'/g, "\\'")}')"
+            class="text-xs px-3 py-1 rounded-full border transition cursor-pointer ${
+              active
+                ? 'bg-emerald-600 border-emerald-500 text-white font-medium'
+                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+            }"
+          >${escapeHtml(label)}</button>
+        `;
+      }).join('');
+    }
+
+    function setCompanyFilter(company) {
+      selectedCompany = company;
+      renderFilters();
+      renderCards();
+    }
+
+    function renderCards() {
+      const container = document.getElementById('kpiContainer');
+      const filtered = selectedCompany === 'ALL'
+        ? allReports
+        : allReports.filter(r => r.company_name === selectedCompany);
+
+      if (!filtered.length) {
+        container.innerHTML = '<p class="text-slate-500 text-sm col-span-2">No financial reports found. Upload a PDF report above to begin.</p>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => `
+        <article class="bg-slate-900/95 hover:border-slate-700 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4 transition shadow-lg">
+          <div class="space-y-3">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="font-bold text-base text-white">${escapeHtml(r.company_name)}</h3>
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                    ${escapeHtml(r.fiscal_period)}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[260px]" title="${escapeHtml(r.filename)}">
+                  ${escapeHtml(r.filename)}
+                </p>
+              </div>
+              <button
+                onclick="deleteReport(${r.id})"
+                title="Delete report"
+                class="text-slate-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-950/40 transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                </svg>
+              </button>
+            </div>
+
+            <!-- 2x2 Metric Tiles -->
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-slate-950/90 border border-slate-800/80 p-2.5 rounded-xl">
+                <span class="text-slate-400 block text-[11px]">Revenue</span>
+                <strong class="text-emerald-400 text-sm font-semibold">${escapeHtml(r.revenue)}</strong>
+              </div>
+              <div class="bg-slate-950/90 border border-slate-800/80 p-2.5 rounded-xl">
+                <span class="text-slate-400 block text-[11px]">Net Income</span>
+                <strong class="text-emerald-400 text-sm font-semibold">${escapeHtml(r.net_income)}</strong>
+              </div>
+              <div class="bg-slate-950/90 border border-slate-800/80 p-2.5 rounded-xl">
+                <span class="text-slate-400 block text-[11px]">EBITDA</span>
+                <strong class="text-slate-200 font-medium">${escapeHtml(r.ebitda)}</strong>
+              </div>
+              <div class="bg-slate-950/90 border border-slate-800/80 p-2.5 rounded-xl">
+                <span class="text-slate-400 block text-[11px]">EPS</span>
+                <strong class="text-slate-200 font-medium">${escapeHtml(r.eps)}</strong>
+              </div>
+            </div>
+
+            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(r.executive_summary)}</p>
+          </div>
+
+          <div class="text-[11px] text-amber-200/90 bg-amber-950/30 border border-amber-800/40 p-2.5 rounded-xl leading-relaxed">
+            <strong class="text-amber-400">Key Risks:</strong> ${escapeHtml(r.key_risks)}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    async function loadReports() {
+      const res = await fetch('/api/reports');
+      const data = await res.json();
+      allReports = Array.isArray(data) ? data : [];
+
+      document.getElementById('reportCount').textContent = allReports.length;
+      const uniqueCompanies = [...new Set(allReports.map(r => r.company_name))];
+      document.getElementById('companySummaryText').textContent = uniqueCompanies.length
+        ? `Tracking ${uniqueCompanies.join(', ')}`
+        : 'Upload a PDF report to populate metrics';
+
+      if (selectedCompany !== 'ALL' && !uniqueCompanies.includes(selectedCompany)) {
+        selectedCompany = 'ALL';
+      }
+
+      renderFilters();
+      renderCards();
+      renderChart(allReports);
+    }
+
+    async function deleteReport(id) {
+      await fetch(`/api/reports/${id}`, { method: 'DELETE' });
+      await loadReports();
+    }
+
+    async function deduplicateReports() {
+      const btn = document.getElementById('dedupeBtn');
+      btn.textContent = 'Cleaning...';
+      await fetch('/api/reports/deduplicate', { method: 'DELETE' });
+      await loadReports();
+      btn.textContent = 'Remove Duplicates';
+    }
+
+    function clearChat() {
+      document.getElementById('chatBox').innerHTML = `
+        <div class="text-slate-400 text-xs leading-relaxed">
+          Chat cleared. Ask another question about your uploaded reports.
+        </div>
+      `;
+    }
+
+    function askSample(promptText) {
+      document.getElementById('questionInput').value = promptText;
+      document.getElementById('chatForm').dispatchEvent(new Event('submit'));
+    }
+
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('uploadBtn');
+      const fileInput = document.getElementById('pdfFile');
+      if (!fileInput.files.length) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Upload failed');
+        await loadReports();
+        fileInput.value = '';
+        document.getElementById('fileLabel').textContent = 'Choose PDF Report';
+      } catch (err) {
+        alert('Error: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Analyze Report';
+      }
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('questionInput');
+      const askBtn = document.getElementById('askBtn');
+      const chatBox = document.getElementById('chatBox');
+      const q = input.value.trim();
+      if (!q) return;
+
+      askBtn.disabled = true;
+      input.value = '';
+
+      const userEl = document.createElement('div');
+      userEl.className = 'bg-indigo-950/50 border border-indigo-800/50 text-indigo-200 p-2.5 rounded-xl text-xs';
+      userEl.innerHTML = `<strong class="text-indigo-400">You:</strong> ${escapeHtml(q)}`;
+      chatBox.appendChild(userEl);
+
+      const loadingEl = document.createElement('div');
+      loadingEl.className = 'text-slate-400 italic text-xs px-1';
+      loadingEl.textContent = 'Analyzing filings and retrieving citations...';
+      chatBox.appendChild(loadingEl);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Failed to get response');
+
+        const replyEl = document.createElement('div');
+        replyEl.className = 'text-slate-200 bg-slate-900 border border-slate-800 p-3 rounded-xl text-xs leading-relaxed space-y-2';
+        const formattedAnswer = window.marked ? marked.parse(data.answer || '') : escapeHtml(data.answer);
+        const sourcesBadges = Array.isArray(data.sources) && data.sources.length
+          ? data.sources.map(s => `<span class="inline-block bg-slate-950 border border-slate-800 text-slate-400 px-2 py-0.5 rounded text-[10px]">${escapeHtml(s)}</span>`).join(' ')
+          : '<span class="text-slate-500 text-[10px]">None</span>';
+
+        replyEl.innerHTML = `
+          <div class="markdown-body">${formattedAnswer}</div>
+          <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] text-slate-500 font-medium">Sources:</span>
+            ${sourcesBadges}
+          </div>
+        `;
+        loadingEl.replaceWith(replyEl);
+      } catch (err) {
+        const errEl = document.createElement('div');
+        errEl.className = 'text-rose-300 bg-rose-950/40 border border-rose-900 p-3 rounded-xl text-xs';
+        errEl.innerHTML = `<strong>Error:</strong> ${escapeHtml(err.message)}`;
+        loadingEl.replaceWith(errEl);
+      } finally {
+        askBtn.disabled = false;
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+    });
+
+    loadReports();
+  </script>
+</body>
+</html>
