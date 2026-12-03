@@ -9,7 +9,7 @@ load_dotenv()
 client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
 def _generate_with_retry(contents: str, config: types.GenerateContentConfig) -> str:
-    models_to_try = [settings.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+    models_to_try = [settings.GEMINI_MODEL, "gemini-3.5-flash-lite"]
     last_error = None
 
     for model_name in models_to_try:
